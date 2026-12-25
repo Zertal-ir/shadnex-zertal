@@ -45,7 +45,7 @@ jobs:
       - name: Verify APK output
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
-          apksigner verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -53,12 +53,22 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SHADNEX-Android-v1.0.0-debug
+          path: dist
       - name: Publish GitHub Release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0.0 app/build/outputs/apk/debug/app-debug.apk \
+          gh release create v1.0.0 dist/app-debug.apk \
             --repo "$GITHUB_REPOSITORY" \
             --title "SHADNEX Android v1.0.0" \
-            --notes "Unsigned-by-organization debug build, signed with the standard Android debug key. This build is not a production/release-signed APK."
+            --notes "Debug APK signed with the standard Android debug key. This build is not production/release-signed."
