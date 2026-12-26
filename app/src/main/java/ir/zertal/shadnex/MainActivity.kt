@@ -10,9 +10,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -20,7 +21,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -43,9 +46,10 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.drawBehind
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -58,20 +62,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.awaitFirstDown
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -80,6 +93,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.chaquo.python.android.AndroidPlatform
 import com.chaquo.python.Python
@@ -88,9 +103,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val Ink = Color(0xFF05070B)
-private val Card = Color(0xFF101722)
 private val Cyan = Color(0xFF70D2FF)
 private val Mint = Color(0xFF42D392)
 private val Red = Color(0xFFFF6876)
@@ -122,6 +138,8 @@ private fun ShadnexApp() {
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var loginSuccess by remember { mutableStateOf(false) }
+    var loginSuccessChecked by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var selectedTab by remember { mutableIntStateOf(1) }
     var showLogout by remember { mutableStateOf(false) }
@@ -158,6 +176,7 @@ private fun ShadnexApp() {
         }
 
     LaunchedEffect(Unit) {
+        val splashStartedAt = System.currentTimeMillis()
         try {
             val session = withContext(Dispatchers.IO) {
                 if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
@@ -181,7 +200,7 @@ private fun ShadnexApp() {
             startupError = "راه‌اندازی امن برنامه ناموفق بود. اطلاعات ذخیره‌شده را بررسی کنید."
             initialized = true
         }
-        delay(8_000)
+        delay((8_000 - (System.currentTimeMillis() - splashStartedAt)).coerceAtLeast(0))
         splashFinished = true
     }
 
@@ -250,10 +269,15 @@ private fun ShadnexApp() {
             .putString("username", response.optString("username"))
             .apply()
         username = response.optString("username")
-        hasSession = true
-        notice = "ورود واقعی موفق بود؛ اتصال در حال راه‌اندازی است."
+        loginSuccess = true
+        loginSuccessChecked = false
+        notice = ""
+        delay(3_000)
+        loginSuccessChecked = true
         delay(3_000)
         ShadService.start(context)
+        hasSession = true
+        loginSuccess = false
     }
 
     MaterialTheme {
@@ -277,6 +301,7 @@ private fun ShadnexApp() {
                     when {
                         !splashFinished -> SplashScreen()
                         !initialized -> LoadingScreen("در حال آماده‌سازی برنامه")
+                        loginSuccess -> LoginSuccessScreen(checked = loginSuccessChecked)
                         startupError.isNotBlank() -> MessageScreen(startupError)
                         !welcomeSeen ->
                             OnboardingCard(
@@ -411,31 +436,43 @@ private fun ShadnexApp() {
         )
     }
     if (showLogout) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showLogout = false },
-            containerColor = Card,
-            title = { Text("مطمئنی که می‌خوای بری بیرون؟", color = Color.White) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showLogout = false
-                    scope.launch {
-                        busy = true
-                        runCatching { backendCall("stop") }
-                        ShadService.stop(context)
-                        withContext(Dispatchers.IO) { SessionVault(context).clear() }
-                        hasSession = false
-                        username = ""
-                        preferences.edit().remove("username").remove("phone").apply()
-                        busy = false
-                    }
-                }) { Text("خروج از حساب", color = Red) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogout = false }) {
-                    Text("نه دستم خورد", color = Color.White)
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            GlassCard(Modifier.fillMaxWidth(0.9f)) {
+                Text(
+                    "مطمئنی که می‌خوای بری بیرون؟",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassButton(
+                        "خروج از حساب",
+                        Modifier.weight(1f),
+                        onClick = {
+                            showLogout = false
+                            scope.launch {
+                                busy = true
+                                runCatching { backendCall("stop") }
+                                ShadService.stop(context)
+                                withContext(Dispatchers.IO) { SessionVault(context).clear() }
+                                hasSession = false
+                                username = ""
+                                preferences.edit().remove("username").remove("phone").apply()
+                                busy = false
+                            }
+                        },
+                        destructive = true,
+                    )
+                    GlassButton("نه دستم خورد", Modifier.weight(1f)) { showLogout = false }
                 }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -447,46 +484,52 @@ private fun SplashScreen() {
     var glow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val start = System.currentTimeMillis()
-        while (System.currentTimeMillis() - start < 2_500) {
+        while (System.currentTimeMillis() - start < 5_000) {
+            val elapsed = System.currentTimeMillis() - start
             frame++
+            revealed = if (elapsed < 2_500) 0 else ((elapsed - 2_500) / (2_500f / 6)).toInt().coerceIn(0, 6)
             delay(55)
         }
-        for (letter in 1..6) {
-            revealed = letter
-            frame++
-            delay(420)
-        }
+        revealed = 6
         glow = true
         delay(3_000)
     }
     val shine by animateFloatAsState(if (glow) 1f else 0f, spring(stiffness = Spring.StiffnessLow), label = "logo-glow")
-    Box(
-        Modifier.fillMaxSize().background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(horizontalArrangement = Arrangement.Center) {
-                    "ZERTAL".forEachIndexed { index, letter ->
-                        val shown = index < revealed
-                        Text(
-                            if (shown) letter.toString() else alphabet[(frame * (index + 5) + index * 7) % alphabet.length].toString(),
-                            color = if (shown) Color.White else Color(0xFF8EA0B3),
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 3.dp),
-                        )
-                    }
-                }
+    Canvas(Modifier.fillMaxSize().background(Color.Black)) {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            textSize = 38.sp.toPx()
+        }
+        val centerX = size.width / 2
+        val centerY = size.height / 2
+        val spacing = 29.dp.toPx()
+        val startX = centerX - spacing * 2.5f
+        "ZERTAL".forEachIndexed { index, letter ->
+            val shown = index < revealed
+            paint.color = if (shown) android.graphics.Color.WHITE else android.graphics.Color.rgb(142, 160, 179)
+            paint.clearShadowLayer()
+            if (shown && shine > 0f) {
+                paint.setShadowLayer(22.dp.toPx() * shine, 0f, 0f, android.graphics.Color.rgb(112, 210, 255))
             }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "ZERTAL COMPANY",
-                color = Cyan.copy(alpha = 0.6f + 0.4f * shine),
-                fontSize = 12.sp,
-                letterSpacing = 4.sp,
+            val character = if (shown) letter.toString()
+            else alphabet[(frame * (index + 5) + index * 7) % alphabet.length].toString()
+            drawContext.canvas.nativeCanvas.drawText(
+                character,
+                startX + index * spacing,
+                centerY,
+                paint,
             )
         }
+        paint.clearShadowLayer()
+        paint.color = android.graphics.Color.argb((shine * 210).toInt(), 112, 210, 255)
+        paint.textSize = 12.sp.toPx()
+        drawContext.canvas.nativeCanvas.drawText(
+            "ZERTAL COMPANY",
+            centerX,
+            centerY + 34.dp.toPx(),
+            paint,
+        )
     }
 }
 
@@ -496,6 +539,34 @@ private fun LoadingScreen(message: String) {
         CircularProgressIndicator(color = Cyan)
         Spacer(Modifier.height(14.dp))
         Text(message, color = Muted)
+    }
+}
+
+@Composable
+private fun LoginSuccessScreen(checked: Boolean) {
+    val progress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = spring(stiffness = 300f, dampingRatio = 0.68f),
+        label = "login-success",
+    )
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (progress < 0.95f) {
+            CircularProgressIndicator(color = Cyan)
+        } else {
+            Text(
+                "✓",
+                color = Mint,
+                fontSize = 64.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.scale(progress),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(if (checked) "ورود موفق بود" else "در حال تأیید حساب شاد", color = Color.White)
     }
 }
 
@@ -738,40 +809,62 @@ private fun MainDashboard(
 
 @Composable
 private fun GlassTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    var drag by remember { mutableStateOf(0f) }
+    var draggedPosition by remember { mutableStateOf<Float?>(null) }
+    var dragStretch by remember { mutableStateOf(0f) }
+    val restingPosition by animateFloatAsState(
+        targetValue = (tabs.lastIndex - selected).toFloat(),
+        animationSpec = spring(stiffness = 280f, dampingRatio = 0.72f),
+        label = "liquid-tab-spring",
+    )
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
+            .height(50.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(Color.White.copy(alpha = 0.08f))
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
-            .pointerInput(tabs) {
-                detectHorizontalDragGestures(
-                    onHorizontalDrag = { _, amount -> drag += amount },
-                    onDragEnd = {
-                        if (drag > 30f) onSelect((selected - 1).coerceAtLeast(0))
-                        if (drag < -30f) onSelect((selected + 1).coerceAtMost(2))
-                        drag = 0f
+            .pointerInput(tabs, selected) {
+                detectDragGestures(
+                    onDragStart = { point ->
+                        val segment = ((size.width - 8.dp.toPx()) / tabs.size).coerceAtLeast(1f)
+                        draggedPosition = ((point.x - 4.dp.toPx()) / segment).coerceIn(0f, tabs.lastIndex.toFloat())
+                        dragStretch = 1f
                     },
-                    onDragCancel = { drag = 0f },
+                    onDragEnd = {
+                        draggedPosition?.let { onSelect(tabs.lastIndex - it.roundToInt()) }
+                        draggedPosition = null
+                        dragStretch = 0f
+                    },
+                    onDragCancel = {
+                        draggedPosition = null
+                        dragStretch = 0f
+                    },
+                    onDrag = { change, amount ->
+                        val segment = ((size.width - 8.dp.toPx()) / tabs.size).coerceAtLeast(1f)
+                        draggedPosition = ((draggedPosition ?: restingPosition) + amount.x / segment)
+                            .coerceIn(0f, tabs.lastIndex.toFloat())
+                        dragStretch = (abs(amount.x / segment) * 3f).coerceIn(0f, 0.35f)
+                        change.consume()
+                    },
                 )
             },
     ) {
-        val segment = maxWidth / 3
-        val x by animateDpAsState(
-            targetValue = segment * (2 - selected),
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.68f),
-            label = "liquid-tab",
-        )
+        val segment = (maxWidth - 8.dp) / tabs.size
         Box(
             Modifier
                 .padding(4.dp)
-                .absoluteOffset(x = x)
-                .width(segment - 8.dp)
+                .width(segment)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color.White.copy(alpha = 0.17f))
-                .border(1.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(24.dp)),
+                .border(1.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(24.dp))
+                .graphicsLayer {
+                    val position = draggedPosition ?: restingPosition
+                    translationX = segment.toPx() * position
+                    val stretch = if (draggedPosition == null) 0f else dragStretch
+                    scaleX = 1f + stretch * 0.12f
+                    scaleY = 1f + stretch * 0.3f
+                },
         )
         Row(Modifier.fillMaxWidth()) {
             tabs.forEachIndexed { index, label ->
@@ -919,26 +1012,121 @@ private fun ProfileRow(label: String, value: String) {
 
 @Composable
 private fun GlassSwitch(checked: Boolean, alert: Boolean, onChecked: (Boolean) -> Unit) {
+    val density = LocalDensity.current
     val progress by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.72f),
+        animationSpec = spring(stiffness = 260f, dampingRatio = 0.71f),
         label = "glass-switch",
     )
-    val activeColor = if (alert) Color(0xFFFFB547) else Mint
-    val track = if (checked) {
-        if (progress > 0.8f) activeColor.copy(alpha = 0.55f) else Cyan.copy(alpha = 0.35f)
-    } else Color(0xFF333D49)
+    val activeColor = if (alert) Color(0xFFFF9500) else Color(0xFF34C759)
+    var draggedPosition by remember { mutableStateOf<Float?>(null) }
+    var dragStretch by remember { mutableFloatStateOf(0f) }
+    var fingerDown by remember { mutableStateOf(false) }
+    var hotspot by remember { mutableStateOf(Offset.Zero) }
+    val press by animateFloatAsState(
+        targetValue = if (fingerDown) 1f else 0f,
+        animationSpec = spring(stiffness = 380f, dampingRatio = 0.58f),
+        label = "switch-press",
+    )
+    val offColor = Color(0xFF39393D)
     Box(
-        Modifier.width(62.dp).height(31.dp).clip(CircleShape).background(track)
-            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-            .clickable { onChecked(!checked) },
+        Modifier
+            .width(64.dp)
+            .height(28.dp)
+            .pointerInput(checked) {
+                detectTapGestures(
+                    onPress = { point ->
+                        fingerDown = true
+                        hotspot = point
+                        val released = tryAwaitRelease()
+                        fingerDown = false
+                        if (released) onChecked(!checked)
+                    },
+                )
+            }
+            .pointerInput(checked) {
+                detectDragGestures(
+                    onDragStart = { point ->
+                        fingerDown = true
+                        hotspot = point
+                        draggedPosition = if (checked) 1f else 0f
+                    },
+                    onDragEnd = {
+                        val value = draggedPosition ?: if (checked) 1f else 0f
+                        onChecked(value > 0.5f)
+                        draggedPosition = null
+                        dragStretch = 0f
+                        fingerDown = false
+                    },
+                    onDragCancel = {
+                        draggedPosition = null
+                        dragStretch = 0f
+                        fingerDown = false
+                    },
+                    onDrag = { change, amount ->
+                        fingerDown = true
+                        val delta = with(density) { amount.x / 21.dp.toPx() }
+                        draggedPosition = ((draggedPosition ?: if (checked) 1f else 0f) + delta)
+                            .let { if (it < 0f) it * 0.2f else if (it > 1f) 1f + (it - 1f) * 0.2f else it }
+                        hotspot = change.position
+                        dragStretch = (abs(delta) * 0.2f).coerceAtMost(0.25f)
+                        change.consume()
+                    },
+                )
+            },
     ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val position = (draggedPosition ?: progress).coerceIn(-0.2f, 1.2f)
+            val currentTrack = lerp(offColor, activeColor, position.coerceIn(0f, 1f))
+            val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+            drawRoundRect(currentTrack, cornerRadius = radius)
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.16f),
+                cornerRadius = radius,
+                style = Stroke(width = 1.dp.toPx()),
+            )
+            if (fingerDown) {
+                drawCircle(
+                    Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.32f), Color.Transparent),
+                        center = hotspot,
+                        radius = 48.dp.toPx(),
+                    ),
+                    radius = 48.dp.toPx(),
+                    center = hotspot,
+                )
+            }
+        }
         Box(
-            Modifier.align(Alignment.CenterStart)
-                .absoluteOffset(x = 3.dp + 28.dp * progress)
-                .size(25.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color.White, Color(0xFFD7E8F2)))),
-        )
+            Modifier
+                .align(Alignment.CenterStart)
+                .absoluteOffset(x = 2.dp, y = 2.dp)
+                .size(39.dp, 24.dp)
+                .graphicsLayer {
+                    val position = (draggedPosition ?: progress).coerceIn(-0.2f, 1.2f)
+                    val stretch = dragStretch + abs(position - progress).coerceAtMost(0.18f)
+                    translationX = 21.dp.toPx() * position
+                    scaleX = 1f + press * 0.5f + stretch
+                    scaleY = 1f + press * 0.62f - stretch * 0.45f
+                }
+                .shadow(5.dp, CircleShape)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color.White, Color(0xFFF8FBFF), Color(0xFFDCE7EF)),
+                    ),
+                )
+                .border(0.7.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRoundRect(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.54f), Color.Transparent, Color.Black.copy(alpha = 0.06f)),
+                    ),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+                )
+            }
+        }
     }
 }
 
@@ -978,23 +1166,114 @@ private fun GlassButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    var hotspot by remember { mutableStateOf(Offset.Zero) }
+    var dragOrigin by remember { mutableStateOf(Offset.Zero) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var rippleTrigger by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val translationX by animateFloatAsState(
+        targetValue = dragOffset.x,
+        animationSpec = spring(stiffness = 280f, dampingRatio = 0.45f),
+        label = "glass-button-drag-x",
+    )
+    val translationY by animateFloatAsState(
+        targetValue = dragOffset.y,
+        animationSpec = spring(stiffness = 280f, dampingRatio = 0.45f),
+        label = "glass-button-drag-y",
+    )
     val scale by animateFloatAsState(
-        if (pressed) 1.035f else 1f,
-        spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.5f),
+        if (pressed) 1.14f else 1f,
+        spring(stiffness = 380f, dampingRatio = 0.42f),
         label = "glass-button",
     )
+    val ripple = remember { Animatable(1f) }
+    val lightAlpha by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(durationMillis = 350),
+        label = "glass-button-light",
+    )
+    LaunchedEffect(rippleTrigger) {
+        if (rippleTrigger > 0) {
+            ripple.snapTo(0f)
+            ripple.animateTo(1f, animationSpec = tween(durationMillis = 700))
+        }
+    }
+    val shape = RoundedCornerShape(99.dp)
     Box(
-        modifier.scale(scale).clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.22f),
-                        Color(0xFF72CFFF).copy(alpha = 0.10f),
+        modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = translationX
+                translationY = translationY
+            }
+            .clip(shape)
+            .drawBehind {
+                drawRoundRect(
+                    Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.22f), Color(0xFF72CFFF).copy(alpha = 0.10f)),
                     ),
-                ),
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(22.dp))
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+                )
+                drawRoundRect(
+                    Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.65f * lightAlpha), Color.Transparent),
+                        center = hotspot,
+                        radius = 90.dp.toPx(),
+                    ),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+                )
+                val waveProgress = ripple.value
+                if (waveProgress < 1f) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = (1f - waveProgress) * 0.7f),
+                        radius = 15.dp.toPx() * (1f + waveProgress * 8f),
+                        center = hotspot,
+                        style = Stroke(width = 2.dp.toPx()),
+                    )
+                }
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.54f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    hotspot = down.position
+                    dragOrigin = down.position
+                    rippleTrigger++
+                    var pointerPressed = true
+                    while (pointerPressed) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        hotspot = change.position
+                        pointerPressed = change.pressed
+                    }
+                }
+            }
+            .pointerInput(density) {
+                detectDragGestures(
+                    onDragStart = { point ->
+                        hotspot = point
+                        dragOrigin = point
+                        rippleTrigger++
+                    },
+                    onDragEnd = { dragOffset = Offset.Zero },
+                    onDragCancel = { dragOffset = Offset.Zero },
+                    onDrag = { change, _ ->
+                        hotspot = change.position
+                        val maxDrag = with(density) { 14.dp.toPx() }
+                        dragOffset = Offset(
+                            ((change.position.x - dragOrigin.x) * 0.15f).coerceIn(-maxDrag, maxDrag),
+                            ((change.position.y - dragOrigin.y) * 0.15f).coerceIn(-maxDrag, maxDrag),
+                        )
+                        change.consume()
+                    },
+                )
+            }
             .padding(horizontal = 17.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1015,14 +1294,21 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable androi
 
 @Composable
 private fun EditNameDialog(value: String, onValue: (String) -> Unit, onDismiss: () -> Unit, onSave: () -> Unit) {
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = Card,
-        title = { Text("ویرایش نام و نام خانوادگی", color = Color.White) },
-        text = { GlassInput(value, onValue, "نام و نام خانوادگی") },
-        confirmButton = { TextButton(onClick = onSave) { Text("تأیید", color = Cyan) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف", color = Muted) } },
-    )
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        GlassCard(Modifier.fillMaxWidth(0.9f)) {
+            Text("ویرایش نام و نام خانوادگی", color = Color.White, fontSize = 18.sp)
+            Spacer(Modifier.height(14.dp))
+            GlassInput(value, onValue, "نام و نام خانوادگی")
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassButton("تأیید", Modifier.weight(1f), onSave)
+                GlassButton("انصراف", Modifier.weight(1f), onDismiss)
+            }
+        }
+    }
 }
 
 private fun settingsJson(settings: Map<String, Boolean>): String =
