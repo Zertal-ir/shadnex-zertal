@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,7 +48,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.drawBehind
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +72,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -81,7 +82,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.awaitFirstDown
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
@@ -469,7 +469,7 @@ private fun ShadnexApp() {
                         },
                         destructive = true,
                     )
-                    GlassButton("نه دستم خورد", Modifier.weight(1f)) { showLogout = false }
+                    GlassButton("نه دستم خورد", Modifier.weight(1f), onClick = { showLogout = false })
                 }
             }
         }
@@ -1171,17 +1171,17 @@ private fun GlassButton(
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var rippleTrigger by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
-    val translationX by animateFloatAsState(
+    val buttonTranslationX by animateFloatAsState(
         targetValue = dragOffset.x,
         animationSpec = spring(stiffness = 280f, dampingRatio = 0.45f),
         label = "glass-button-drag-x",
     )
-    val translationY by animateFloatAsState(
+    val buttonTranslationY by animateFloatAsState(
         targetValue = dragOffset.y,
         animationSpec = spring(stiffness = 280f, dampingRatio = 0.45f),
         label = "glass-button-drag-y",
     )
-    val scale by animateFloatAsState(
+    val buttonScale by animateFloatAsState(
         if (pressed) 1.14f else 1f,
         spring(stiffness = 380f, dampingRatio = 0.42f),
         label = "glass-button",
@@ -1202,10 +1202,10 @@ private fun GlassButton(
     Box(
         modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = translationX
-                translationY = translationY
+                this.scaleX = buttonScale
+                this.scaleY = buttonScale
+                this.translationX = buttonTranslationX
+                this.translationY = buttonTranslationY
             }
             .clip(shape)
             .drawBehind {
