@@ -2,25 +2,19 @@ name: Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [ui-test]
     paths:
       - "app/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/android.yml"
   pull_request:
+    branches: [ui-test]
     paths:
       - "app/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/android.yml"
-  workflow_dispatch:
-    inputs:
-      publish_release:
-        description: "Publish a GitHub Release (only for a trusted manual run)"
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -49,26 +43,7 @@ jobs:
           sha256sum app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: SHADNEX-Android-v1.0.1-debug
+          name: SHADNEX-Android-v1.0.2-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
-  release:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: SHADNEX-Android-v1.0.1-debug
-          path: dist
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create v1.0.1 dist/app-debug.apk \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "SHADNEX Android v1.0.1" \
-            --notes "Debug APK signed with the standard Android debug key. This build is not production/release-signed."

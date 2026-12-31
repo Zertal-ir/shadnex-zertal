@@ -350,6 +350,23 @@ def request_login(phone, password=""):
 
 def verify_code(code):
     result = _submit(_verify_code(code))
+    if result.get("ok"):
+        username = str(_me.get("username") or _me.get("user_name") or "")
+        result.update({
+            "account": str(
+                _me.get("display_name")
+                or _me.get("full_name")
+                or _me.get("name")
+                or _me.get("first_name")
+                or username
+            ),
+            "id": str(
+                _me.get("user_id")
+                or _me.get("user_guid")
+                or _me.get("id")
+                or ""
+            ),
+        })
     return json.dumps(result, ensure_ascii=False)
 
 

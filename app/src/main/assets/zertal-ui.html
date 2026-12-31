@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ZERTAL</title>
+<style>
+/* فایل فونت را با نام font.ttf کنار همین فایل بگذارید */
+@font-face{font-family:app;src:url('font.ttf');font-display:swap}
+:root{color-scheme:dark;--bg:#04070e;--card:#1c1c1e;--text:#fff;--off:#39393d;--rim:rgba(255,255,255,.45)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden}
+body{font-family:app,Tahoma,system-ui,sans-serif;background:radial-gradient(120% 70% at 50% 0,#12305a 0,#081224 45%,var(--bg) 100%);color:var(--text)}
+input{user-select:text;-webkit-user-select:text}
+[hidden]{display:none!important}
+
+/* انیمیشن شروع */
+#intro{position:fixed;inset:0;z-index:30;background:var(--bg);display:grid;place-items:center;transition:opacity .6s}
+#word{direction:ltr;display:flex;gap:4px;position:relative;font:700 44px monospace}
+#word span{width:38px;text-align:center;color:#5d7da8}
+#word span.on{color:#fff}
+#word::after{content:"";position:absolute;inset:-70px -60px;background:radial-gradient(closest-side,rgba(110,190,255,.55),transparent);opacity:0;transform:scale(.5);z-index:-1;transition:opacity 1.6s,transform 3s}
+#word.glow::after{opacity:1;transform:scale(1.15)}
+
+/* شیشه */
+.pane{background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.06));border-radius:28px;padding:18px;box-shadow:inset 1px 1px 1px rgba(255,255,255,.45),inset -1px -1px 1px rgba(255,255,255,.2),0 10px 30px rgba(0,0,0,.35)}
+
+/* پنجره‌ها */
+#modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:rgba(2,6,14,.82);opacity:0;pointer-events:none;transition:opacity .3s}
+#modal.open{opacity:1;pointer-events:auto}
+#sheet{will-change:transform,opacity;contain:content;overscroll-behavior:contain;width:100%;max-width:380px;max-height:88vh;overflow-y:auto;text-align:center;line-height:2;transform:translateY(30px) scale(.94);opacity:0;transition:transform .5s cubic-bezier(.22,1,.36,1),opacity .35s ease;background-color:#111c30}
+#sheet.in{transform:none;opacity:1}
+#sheet input{width:100%;position:relative;z-index:2;margin-top:14px;padding:14px;border-radius:18px;border:1px solid rgba(255,255,255,.3);background:#1b2942;color:#fff;font:17px app,Tahoma;text-align:center;outline:none}
+#sheet input:focus{border-color:#6ec1ff}
+.reveal{padding-top:14px;transform:translateY(-70px);opacity:0;pointer-events:none;transition:transform .45s cubic-bezier(.2,.9,.3,1.2),opacity .3s}
+.reveal.show{transform:none;opacity:1;pointer-events:auto}
+.btns{display:flex;gap:12px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+.check{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:14px}
+.check input{width:22px!important;height:22px;margin:0!important}
+.err{color:#ff8a80;font-size:14px;min-height:28px}
+.spin{width:52px;height:52px;margin:20px auto;border-radius:50%;border:4px solid rgba(255,255,255,.15);border-top-color:#6ec1ff;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ok{position:relative;width:120px;height:120px;margin:26px auto 30px}
+.ok svg{position:relative;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ok .fill{fill:#34c759;transform-origin:60px 60px;animation:grow .6s .55s cubic-bezier(.2,1.5,.4,1) both}
+.ok .ring{stroke:#5dff8a;stroke-width:6;stroke-dasharray:1;animation:draw .6s cubic-bezier(.6,0,.2,1) both}
+.ok .tick{stroke:#fff;stroke-width:9;stroke-dasharray:1;animation:draw .45s .9s cubic-bezier(.4,0,.2,1) both}
+.ok::before,.ok::after{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid #5dff8a;opacity:0;animation:ripple 1.1s 1.1s ease-out}
+.ok::after{animation-delay:1.35s}
+.ok i{position:absolute;left:56px;top:56px;width:8px;height:8px;border-radius:50%;background:var(--c);opacity:0;animation:burst .9s 1.05s cubic-bezier(.1,.7,.3,1)}
+.oktext{animation:rise .5s 1.2s both}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes grow{from{transform:scale(0)}}
+@keyframes ripple{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(1.5)}}
+@keyframes burst{0%{opacity:1;transform:rotate(var(--a)) translateY(-45px)}100%{opacity:0;transform:rotate(var(--a)) translateY(-84px) scale(.3)}}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+
+/* صفحه اصلی */
+#app{height:100%;max-width:440px;margin:auto;display:flex;flex-direction:column;opacity:0;transition:opacity .6s}
+#app.in{opacity:1}
+#top{padding:18px 16px 12px;display:flex;flex-direction:column;gap:12px}
+.me{display:flex;align-items:center;gap:12px;line-height:1.7}
+.ava{width:54px;height:54px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:24px;background:linear-gradient(135deg,#0a84ff,#30d5c8)}
+.me small,.info small{display:block;opacity:.65;font-size:13px}
+.live{margin-inline-start:auto;display:flex;align-items:center;gap:6px;font-size:12px}
+.dot{display:inline-block;width:10px;height:10px;flex:none;border-radius:50%;background:#ff453a;box-shadow:0 0 9px 2px rgba(255,69,58,.8)}
+.dot.g{background:#34c759;box-shadow:0 0 9px 2px rgba(52,199,89,.8)}
+#view{flex:1;overflow:hidden;direction:ltr;min-height:0}
+#pages{will-change:transform;backface-visibility:hidden;display:flex;width:300%;height:100%;transform:translateX(-33.3333%);transition:transform .6s cubic-bezier(.22,1,.36,1)}
+.page{overscroll-behavior:contain;contain:content;width:33.3333%;direction:rtl;overflow-y:auto;padding:4px 16px 30px;display:flex;flex-direction:column;gap:14px}
+.page>*{flex:none}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:60px;font-size:15px}
+.row+.row{border-top:.5px solid rgba(255,255,255,.16)}
+.row>span:first-child{transition:opacity .3s}
+.row.dim>span:first-child{opacity:.4}
+#warn{font-size:14px;line-height:2;color:#ffd60a;opacity:0;transform:translateY(-10px);transition:opacity .35s,transform .35s;visibility:hidden}
+#warn.show{opacity:1;transform:none;visibility:visible}
+#term{direction:rtl;height:260px;overflow-y:auto;background:#02050a;border-radius:20px;padding:14px;font:13px/2 app,monospace;color:#7dffa8;border:1px solid rgba(125,255,168,.25)}
+.info p{padding:8px 0}
+
+/* سوییچ (از سورس نمونه) */
+.sw{direction:ltr;position:relative;width:64px;height:28px;flex:none;border:0;background:none;cursor:pointer;touch-action:none}
+.track{position:absolute;inset:0;border-radius:99px;background:var(--off)}
+.thumb{position:absolute;top:2px;left:2px;width:39px;height:24px;border-radius:99px;overflow:hidden;will-change:transform;contain:layout style;box-shadow:0 3px 9px rgba(0,0,0,.18)}
+.lens{position:absolute;inset:0;border-radius:inherit;overflow:hidden}
+.copy{position:absolute;left:0;top:0;border-radius:99px;width:64px;height:28px}
+.skin{position:absolute;inset:0;border-radius:inherit;background:#fff}
+.shine{position:absolute;inset:0;border-radius:inherit;box-shadow:inset 1px 1.5px 1px var(--rim),inset -1px -1.5px 1px var(--rim),inset 0 0 7px rgba(255,255,255,.55),inset 0 -4px 8px rgba(0,0,0,.07)}
+.shine::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.2px;opacity:var(--p,0);background:conic-gradient(from 200deg,#7df9ff,#fff,#ff9de2,#fff,#ffe29a,#fff,#7df9ff);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+
+/* دکمه‌ها (از سورس نمونه) */
+.glass{position:relative;border:0;color:#fff;font:600 16px app,Tahoma;cursor:pointer;background:rgba(255,255,255,.18);border-radius:99px;overflow:hidden;touch-action:none;will-change:transform;box-shadow:inset 1px 1px 1px rgba(255,255,255,.75),inset -1px -1px 1px rgba(255,255,255,.5),inset 0 0 14px rgba(255,255,255,.2),0 5px 14px rgba(0,0,0,.18)}
+.glass::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:var(--o,0);transition:opacity .35s;background:radial-gradient(90px circle at var(--x,50%) var(--y,50%),rgba(255,255,255,.65),transparent 70%)}
+.wide{padding:14px 32px}
+.red{color:#ff6961}
+.tabs{direction:ltr;display:flex;width:100%;padding:4px;overflow:visible;flex:none}
+.tabs span{flex:1;text-align:center;padding:12px 0;position:relative;z-index:1;pointer-events:none;font-size:15px}
+.drop{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/3);border-radius:99px;background:rgba(255,255,255,.28);pointer-events:none;will-change:transform;box-shadow:inset 1px 1px 2px #fff,inset -1px -1px 2px #fff,inset 0 0 12px rgba(255,255,255,.4)}
+.wave{position:absolute;width:30px;height:30px;margin:-15px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,transparent 40%,rgba(255,255,255,.7) 65%,transparent 72%);animation:wave .7s ease-out forwards}
+@keyframes wave{to{transform:scale(9);opacity:0}}
+@media (prefers-reduced-motion:reduce){.wave,.ok i{display:none}.ok *,.oktext{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="intro"><div id="word"></div></div>
+
+<main id="app">
+ <div id="top">
+  <div class="pane me">
+   <div class="ava">👤</div>
+   <div><b class="uName">—</b><small class="uMeta">—</small></div>
+   <div class="live"><i class="dot g"></i>آنلاین</div>
+  </div>
+  <div class="glass tabs"><div class="drop"></div><span>پروفایل</span><span>کنترل</span><span>عملیات</span></div>
+ </div>
+ <div id="view"><div id="pages">
+
+  <section class="page">
+   <div class="pane info">
+    <p><small>نام و نام خانوادگی</small><b class="fName">—</b></p>
+    <p><small>آیدی</small><b class="uId" dir="ltr">—</b></p>
+    <p><small>شماره اکانت</small><b class="uPhone" dir="ltr">—</b></p>
+    <p><small>گروه‌های درسی شناسایی‌شده</small><b class="groups">۰</b></p>
+   </div>
+   <button class="glass wide" id="edit">ویرایش نام و نام خانوادگی</button>
+   <button class="glass wide red" id="logout">خروج از حساب</button>
+  </section>
+
+  <section class="page">
+   <div class="pane" style="padding-block:4px">
+    <div class="row"><span>گفتن و پاسخ به خسته نباشید</span><button class="sw" role="switch" aria-checked="true" data-key="thanks" aria-label="خسته نباشید"></button></div>
+    <div class="row"><span>اعلام حضور متنی</span><button class="sw" role="switch" aria-checked="true" data-key="textPresence" aria-label="حضور متنی"></button></div>
+    <div class="row"><span>اعلام حضور با نظرسنجی</span><button class="sw" role="switch" aria-checked="true" data-key="pollPresence" aria-label="حضور نظرسنجی"></button></div>
+    <div class="row dim"><span>صدای هشدار فعالیت گروه</span><button class="sw" role="switch" aria-checked="false" data-key="alarm" data-color="#ffcc00" aria-label="صدای هشدار"></button></div>
+   </div>
+   <div class="pane" id="warn">حتماً بعد از روشن کردن این گزینه صدای گوشی را بالا ببر تا وقتی فعال شد متوجه بشی.</div>
+  </section>
+
+  <section class="page">
+   <div id="term" aria-live="polite"></div>
+   <div class="pane">
+    <p>گروه‌های شناسایی‌شده: <b class="groups">۰</b></p>
+    <div id="status"></div>
+   </div>
+  </section>
+ </div></div>
+</main>
+
+<div id="modal" role="dialog" aria-modal="true"><div class="pane" id="sheet"></div></div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ===== اتصال به منطق سلف ===== */
+const bridgeRequests=new Map();let bridgeSequence=0;
+window.__backendComplete=(id,ok,payload)=>{
+ const request=bridgeRequests.get(id);if(!request)return;
+ bridgeRequests.delete(id);
+ try{const value=JSON.parse(payload);ok?request.resolve(value):request.reject(new Error(value.error||'درخواست انجام نشد'))}
+ catch(e){request.reject(e)}
+};
+const nativeCall=(method,...args)=>new Promise((resolve,reject)=>{
+ const id=++bridgeSequence;bridgeRequests.set(id,{resolve,reject});
+ try{AndroidBackend.call(id,method,JSON.stringify(args))}
+ catch(e){bridgeRequests.delete(id);reject(e)}
+});
+const optionKeys={thanks:'tired',textPresence:'present',pollPresence:'poll',alarm:'alert'};
+const boot=JSON.parse(AndroidBackend.bootstrap());
+$$('.sw').forEach(el=>{
+ const on=!!boot.options?.[el.dataset.key];
+ el.setAttribute('aria-checked',String(on));
+ el.closest('.row').classList.toggle('dim',!on);
+});
+$('#warn').classList.toggle('show',!!boot.options?.alarm);
+window.Backend={
+ getState:()=>nativeCall('getState'),
+ setSeen:()=>nativeCall('setSeen'),
+ sendPhone:phone=>nativeCall('sendPhone',phone),
+ sendPassword:pass=>nativeCall('sendPassword',pass),
+ sendCode:(code,name,phone)=>nativeCall('sendCode',code,name,phone),
+ rename:name=>nativeCall('rename',name),
+ logout:()=>nativeCall('logout'),
+ setOption:(key,on)=>nativeCall('setOption',key,!!on).catch(e=>{UI.log('ذخیره تنظیمات انجام نشد: '+e.message);return false}),
+ getStatus:()=>nativeCall('getStatus'),
+ start:async()=>{
+  await nativeCall('start');
+  monitorBackend();
+ }
+};
+let monitoring=false,lastStatusError='',seenEvents=new Set();
+async function monitorBackend(){
+ if(monitoring)return;monitoring=true;
+ while(monitoring){
+  try{
+   const state=await Backend.getStatus();lastStatusError='';
+   UI.setGroups(Number(state.group_count)||0);
+   for(const event of state.events||[]){
+    const key=event.at+'|'+event.text;
+    if(seenEvents.has(key))continue;
+    seenEvents.add(key);UI.log((event.at?'['+event.at+'] ':'')+event.text);
+   }
+   const dot=$('.live .dot'),live=$('.live');
+   dot.classList.toggle('g',!!state.connected);
+   live.lastChild.textContent=state.connected?'متصل':'قطع';
+  }catch(e){
+   const message=e.message||'وضعیت اتصال دریافت نشد';
+   if(message!==lastStatusError){UI.log(message);lastStatusError=message}
+  }
+  await wait(2500);
+ }
+}
+
+/* ===== توابعی که کد سلف صدا می‌زند ===== */
+window.UI={
+ log(t){const p=document.createElement('div');p.textContent='› '+t;const m=$('#term');m.append(p);if(m.childElementCount>150)m.firstChild.remove();m.scrollTop=m.scrollHeight},
+ setGroups(n){$$('.groups').forEach(e=>e.textContent=n.toLocaleString('fa-IR'))}
+};
+
+/* ===== فنر و حرکت (از سورس نمونه) ===== */
+const springs=new Set(),painters=[];let running=false,last=0;
+function spring(v,k,d){const s={x:v,v:0,k,d,_t:v,get t(){return this._t},set t(n){this._t=n;wake()}};springs.add(s);return s}
+function wake(){if(!running){running=true;last=performance.now();requestAnimationFrame(loop)}}
+function loop(now){
+ let dt=clamp((now-last)/1000,0,.032);last=now;
+ for(let i=0;i<4;i++)for(const s of springs){s.v+=((s.t-s.x)*s.k-s.v*s.d)*dt/4;s.x+=s.v*dt/4}
+ let moving=false;
+ for(const s of springs){if(Math.abs(s.t-s.x)<.001&&Math.abs(s.v)<.01){s.x=s.t;s.v=0}else moving=true}
+ for(let i=painters.length-1;i>=0;i--)painters[i]();
+ if(moving)requestAnimationFrame(loop);else running=false
+}
+const OFF=[57,57,61];
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const mix=(a,b,t)=>a.map((c,i)=>Math.round(c+(b[i]-c)*t));
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+
+function makeSwitch(el){
+ el.innerHTML='<i class="track"></i><i class="thumb"><i class="lens"><i class="copy"></i></i><i class="skin"></i><i class="shine"></i></i>';
+ const [track,thumb]=el.children,copy=thumb.querySelector('.copy'),skin=thumb.querySelector('.skin');
+ let on=el.getAttribute('aria-checked')==='true',down=false,moved=false,startX=0,startP=0,released=0;
+ const onColor=rgb(el.dataset.color||'#34c759');thumb.querySelector('.lens').style.background='var(--card)';
+ const pos=spring(+on,260,23),press=spring(0,380,22);
+ const set=v=>{const changed=v!==on;on=v;pos.t=+v;el.setAttribute('aria-checked',v);if(changed)onSwitch(el,v)};
+ el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);down=true;moved=false;startX=e.clientX;startP=+on;press.t=1;clearTimeout(released)};
+ el.onpointermove=e=>{if(!down)return;const dx=e.clientX-startX;if(Math.abs(dx)>4)moved=true;
+  if(moved){let p=startP+dx/21;if(p<0)p*=.2;if(p>1)p=1+(p-1)*.2;pos.t=p}};
+ const up=cancel=>{if(!down)return;down=false;const v=cancel?on:moved?pos.t>.5:!on;set(v);pos.t=+v;released=setTimeout(()=>press.t=0,moved?140:300)};
+ el.onpointerup=()=>up(false);el.onpointercancel=()=>up(true);
+ el.onclick=e=>{if(e.detail===0){set(!on);press.t=1;setTimeout(()=>press.t=0,220)}};
+ let seen='';
+ painters.push(()=>{
+  const key=pos.x+'|'+pos.v+'|'+press.x;if(key===seen)return;seen=key;
+  const color=`rgb(${mix(OFF,onColor,clamp(pos.x,0,1))})`;
+  if(color!==el._c){el._c=color;track.style.background=copy.style.background=color}
+  const p=press.x,stretch=clamp(Math.abs(pos.v)*.022,0,.25),x=pos.x*21;
+  const sx=1+p*.5+stretch,sy=1+p*.62-stretch*.45;
+  thumb.style.transform=`translateX(${x}px) scale(${sx},${sy})`;
+  copy.style.transformOrigin=`${x+21.5}px 14px`;
+  copy.style.transform=`translate(${-2-x}px,-2px) scale(${.9/sx},${.72/sy})`;
+  thumb.style.setProperty('--p',clamp(p,0,1));
+  skin.style.opacity=clamp(1-p*1.1,0,1);
+ });
+}
+
+function makeButton(b){
+ const s=spring(1,380,16),tx=spring(0,280,15),ty=spring(0,280,15);let d=null;
+ const light=e=>{const r=b.getBoundingClientRect();b.style.setProperty('--x',e.clientX-r.left+'px');b.style.setProperty('--y',e.clientY-r.top+'px')};
+ b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);d=[e.clientX,e.clientY];s.t=1.08;light(e);b.style.setProperty('--o',1);
+  const w=document.createElement('i'),q=b.getBoundingClientRect();w.className='wave';w.style.left=e.clientX-q.left+'px';w.style.top=e.clientY-q.top+'px';
+  b.append(w);w.onanimationend=()=>w.remove();navigator.vibrate?.(8)};
+ b.onpointermove=e=>{if(!d)return;light(e);tx.t=clamp((e.clientX-d[0])*.15,-14,14);ty.t=clamp((e.clientY-d[1])*.15,-14,14)};
+ b.onpointerup=b.onpointercancel=()=>{d=null;s.t=1;tx.t=ty.t=0;b.style.setProperty('--o',0)};
+ let seen='';
+ const paint=()=>{if(!b.isConnected){painters.splice(painters.indexOf(paint),1);[s,tx,ty].forEach(x=>springs.delete(x));return}
+  const key=s.x+'|'+tx.x+'|'+ty.x;if(key===seen)return;seen=key;
+  const w=Math.abs(tx.x)*.006,h=Math.abs(ty.x)*.006;
+  b.style.transform=`translate(${tx.x}px,${ty.x}px) scale(${s.x+w-h*.5},${s.x+h-w*.5})`};
+ painters.push(paint);
+}
+
+/* ===== نوار سه‌تایی ===== */
+const tabs=$('.tabs'),drop=$('.drop'),ti=spring(1,280,24),tg=spring(0,340,19);let drag=false;
+const at=e=>{const r=tabs.getBoundingClientRect();return clamp((e.clientX-r.left-4)/((r.width-8)/3)-.5,0,2)};
+const go=n=>{ti.t=n;$('#pages').style.transform=`translateX(${-n*33.3333}%)`};
+tabs.onpointerdown=e=>{tabs.setPointerCapture(e.pointerId);drag=true;tg.t=1;ti.t=at(e)};
+tabs.onpointermove=e=>{if(drag)ti.t=at(e)};
+tabs.onpointerup=tabs.onpointercancel=()=>{drag=false;tg.t=0;go(Math.round(ti.t))};
+let tabSeen='';
+painters.push(()=>{const key=ti.x+'|'+ti.v+'|'+tg.x;if(key===tabSeen)return;tabSeen=key;const st=clamp(Math.abs(ti.v)*.07,0,.35);
+ drop.style.transform=`translateX(${ti.x*100}%) scale(${1+tg.x*.12+st},${1+tg.x*.3-st*.4})`});
+
+/* ===== کلیدها ===== */
+const NAMES={thanks:'خسته نباشید',textPresence:'حضور متنی',pollPresence:'حضور نظرسنجی',alarm:'صدای هشدار'};
+function drawStatus(){$('#status').innerHTML=[...$$('.sw')].map(s=>`<div class="row"><span>${NAMES[s.dataset.key]}</span><i class="dot ${s.getAttribute('aria-checked')==='true'?'g':''}"></i></div>`).join('')}
+function onSwitch(el,on){
+ el.closest('.row').classList.toggle('dim',!on);
+ if(el.dataset.key==='alarm')$('#warn').classList.toggle('show',on);
+ drawStatus();Backend.setOption(el.dataset.key,on);
+ UI.log(NAMES[el.dataset.key]+(on?' روشن شد':' خاموش شد'));
+}
+
+/* ===== پنجره‌ها ===== */
+const modal=$('#modal'),sheet=$('#sheet');
+async function show(html){
+ if(modal.classList.contains('open')){sheet.classList.remove('in');await wait(250)}
+ sheet.innerHTML=html;modal.classList.add('open');
+ sheet.querySelectorAll('button.glass').forEach(makeButton);
+ void sheet.offsetWidth;sheet.classList.add('in');
+}
+async function close(){sheet.classList.remove('in');modal.classList.remove('open');await wait(300);sheet.innerHTML=''}
+const click=el=>new Promise(r=>el.addEventListener('click',r,{once:true}));
+const loading=(t='کمی صبر کن…')=>show(`<div class="spin"></div><p>${t}</p>`);
+
+/* کادر + دکمه تأیید که از پشت کادر پایین می‌آید */
+async function ask(text,attrs,valid,error='',cancel=false){
+ await show(`<p>${text}</p><input ${attrs}><div class="reveal"><button class="glass wide">تأیید</button></div><p class="err">${error}</p>${cancel?'<button class="glass wide" id="cancel">انصراف</button>':''}`);
+ const input=sheet.querySelector('input'),rev=sheet.querySelector('.reveal'),btn=rev.firstChild;
+ const value=()=>input.value.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+ input.oninput=()=>rev.classList.toggle('show',valid(value()));
+ btn.tabIndex=-1;input.addEventListener('input',()=>btn.tabIndex=valid(value())?0:-1);
+ const no=sheet.querySelector('#cancel');
+ const ok=await Promise.race([click(btn).then(()=>true),...(no?[click(no).then(()=>false)]:[])]);
+ return ok?value():null;
+}
+/* در صورت خطای سرور همان کادر دوباره باز می‌شود */
+async function step(text,attrs,valid,action){
+ let error='';
+ for(;;){
+  const v=await ask(text,attrs,valid,error);await loading();
+  try{return{value:v,result:await action(v)}}catch(e){error='انجام نشد، دوباره امتحان کن.'}
+ }
+}
+const validName=v=>v.length>=5&&v.includes(' ');
+
+async function login(){
+ const name=await ask('جهت ثبت اطلاعات لطفاً به‌صورت دقیق نام و نام خانوادگی خودتان را وارد کنید.','placeholder="نام و نام خانوادگی" maxlength="60"',validName);
+ await loading();await wait(2000);
+ const {value:phone,result}=await step('شماره موبایل حساب شادت را وارد کن.','type="tel" dir="ltr" placeholder="09123456789" maxlength="11"',v=>/^09\d{9}$/.test(v),v=>Backend.sendPhone(v));
+ if(result.twoFactor)await step('حساب تأیید دو مرحله‌ای دارد. رمز آن را وارد کن.','type="password" dir="ltr" placeholder="رمز دو مرحله‌ای"',v=>v.length>0,v=>Backend.sendPassword(v));
+ const {result:user}=await step('در شاد کد ارسال شد. لطفاً کد را وارد کنید. مدیریت ربات در همین برنامه امکان‌پذیر است.','inputmode="numeric" dir="ltr" autocomplete="one-time-code" placeholder="کد" maxlength="8"',v=>/^\d{4,8}$/.test(v),v=>Backend.sendCode(v,name,phone));
+ await loading('در حال ورود…');await wait(3000);
+ const bits=[...Array(14)].map((_,i)=>`<i style="--a:${i*360/14}deg;--c:${['#5dff8a','#6ec1ff','#ffd60a'][i%3]}"></i>`).join('');
+ await show(`<div class="ok">${bits}<svg viewBox="0 0 120 120"><circle class="fill" cx="60" cy="60" r="48"/><circle class="ring" cx="60" cy="60" r="54" pathLength="1" transform="rotate(-90 60 60)"/><path class="tick" d="M38 62l15 15 30-32" pathLength="1"/></svg></div><p class="oktext">وارد شدی</p>`);
+ navigator.vibrate?.([0,900,30,60,40]);await wait(3000);
+ return user;
+}
+
+function fill(u){
+ $$('.uName').forEach(e=>e.textContent=u.account);
+ $$('.uMeta').forEach(e=>e.textContent=`${u.phone} | @${u.username}`);
+ $$('.fName').forEach(e=>e.textContent=u.name);
+ $$('.uId').forEach(e=>e.textContent=u.id);
+ $$('.uPhone').forEach(e=>e.textContent=u.phone);
+}
+async function enter(user){
+ fill(user);go(1);$('#app').inert=false;$('#app').classList.add('in');await close();
+ UI.log('ابزار فعال شد');UI.log('در حال اسکن گروه‌ها…');Backend.start();
+}
+
+/* ===== پروفایل ===== */
+$('#edit').addEventListener('click',async()=>{
+ const n=await ask('نام و نام خانوادگی جدید را وارد کن.','maxlength="60" placeholder="نام و نام خانوادگی"',validName,'',true);
+ if(n!==null){await Backend.rename(n);$('.fName').textContent=n}
+ close();
+});
+$('#logout').addEventListener('click',async()=>{
+ await show('<p>مطمئنی که می‌خوای بری بیرون؟</p><div class="btns"><button class="glass wide red" id="yes">خروج از حساب</button><button class="glass wide" id="no">نه، دستم خورد</button></div>');
+ $('#no').addEventListener('click',close,{once:true});
+ $('#yes').addEventListener('click',async()=>{
+  await loading();await Backend.logout();
+  $('#app').classList.remove('in');$('#app').inert=true;$('#term').textContent='';UI.setGroups(0);
+  enter(await login());
+ },{once:true});
+});
+
+/* ===== انیمیشن ZERTAL ===== */
+async function intro(){
+ const word=$('#word'),target='ZERTAL',chars='%@3/H2#&*?7XK9$+=';
+ word.innerHTML='<span></span>'.repeat(6);
+ const cells=[...word.children],t0=performance.now();
+ await new Promise(done=>{const id=setInterval(()=>{
+  const t=performance.now()-t0;
+  cells.forEach((c,i)=>{const fixed=t>2500+i*500;c.textContent=fixed?target[i]:chars[Math.random()*chars.length|0];c.classList.toggle('on',fixed)});
+  if(t>5050){clearInterval(id);done()}
+ },50)});
+ word.classList.add('glow');await wait(3000);
+ $('#intro').style.opacity=0;await wait(600);$('#intro').remove();
+}
+
+/* ===== شروع ===== */
+(async()=>{
+ $('#app').inert=true;
+ $$('.sw').forEach(makeSwitch);$$('button.glass').forEach(makeButton);drawStatus();
+ painters.forEach(p=>p());
+ await intro();
+ const state=await Backend.getState();
+ if(state.user)return enter(state.user);
+ if(!state.seen){
+  await show('<p>سلام کاربر عزیز، از اینکه یکی از محصولات کمپانی زرتال را انتخاب کردی خیلی خوشحال هستیم.</p><div class="btns"><button class="glass wide">رد کردن</button></div>');
+  await click(sheet.querySelector('button'));
+  await show('<p><b>نکات برنامه</b></p><p>اینترنت گوشی روشن بماند.<br>از فیلترشکن استفاده نکن.<br>برنامه را از پس‌زمینه نبند.<br>کد ورود و رمزت را به کسی نده.</p><label class="check"><input type="checkbox">مطالب را مطالعه کردم</label><div class="reveal"><button class="glass wide">بعدی</button></div>');
+  const rev=sheet.querySelector('.reveal');
+  sheet.querySelector('input').onchange=e=>rev.classList.toggle('show',e.target.checked);
+  await click(rev.firstChild);await Backend.setSeen();
+ }
+ enter(await login());
+})();
+</script>
+</body>
+</html>
