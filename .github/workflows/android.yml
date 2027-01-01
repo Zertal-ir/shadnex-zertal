@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/vip-myket-stage2'
+    if: github.ref == 'refs/heads/shadnex-app-icon'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +68,7 @@ jobs:
         run: rm -f "${{ runner.temp }}/shadnex-release.jks"
       - uses: actions/upload-artifact@v4
         with:
-          name: SHADNEX-Android-v1.0.4-vip
+          name: SHADNEX-Android-v1.0.5-vip-icon
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

@@ -18,8 +18,8 @@ android {
         applicationId = "ir.zertal.shadnex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 104
-        versionName = "1.0.4"
+        versionCode = 105
+        versionName = "1.0.5"
         manifestPlaceholders["marketApplicationId"] = "ir.mservices.market"
         manifestPlaceholders["marketBindAddress"] = "ir.mservices.market.InAppBillingService.BIND"
         manifestPlaceholders["marketPermission"] = "ir.mservices.market.BILLING"

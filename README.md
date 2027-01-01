@@ -27,7 +27,7 @@
 
 سورس اپلیکیشن مستقل اندروید در مسیر `app/` قرار دارد. این نسخه با Android Studio و Gradle ساخته می‌شود و برای اجرا به Termux یا نصب دستی Python نیاز ندارد.
 
-برای ساخت APK انتشار نسخهٔ `1.0.4`، Workflow مربوط به Android را از بخش Actions روی شاخهٔ `vip-myket-stage2` اجرا کنید. این خروجی با کلید انتشار ثبت‌شده در Secrets، همراه R8 و بدون حالت Debug ساخته و فقط به‌عنوان Artifact همان اجرا بارگذاری می‌شود؛ هیچ GitHub Releaseای ایجاد نمی‌شود. پیش از اجرا باید Secretsهای `KEYSTORE_BASE64`، `KEYSTORE_PASSWORD`، `KEY_ALIAS`، `KEY_PASSWORD` و `MYKET_PUBLIC_KEY` تنظیم باشند. شناسهٔ بسته (`applicationId`) برابر `ir.zertal.shadnex` است.
+برای ساخت APK انتشار نسخهٔ `1.0.5`، Workflow مربوط به Android را از بخش Actions روی شاخهٔ `shadnex-app-icon` اجرا کنید. این خروجی با کلید انتشار ثبت‌شده در Secrets، همراه R8 و بدون حالت Debug ساخته و فقط به‌عنوان Artifact همان اجرا بارگذاری می‌شود؛ هیچ GitHub Releaseای ایجاد نمی‌شود. پیش از اجرا باید Secretsهای `KEYSTORE_BASE64`، `KEYSTORE_PASSWORD`، `KEY_ALIAS`، `KEY_PASSWORD` و `MYKET_PUBLIC_KEY` تنظیم باشند. شناسهٔ بسته (`applicationId`) برابر `ir.zertal.shadnex` است.
 
 [مشاهده Workflow ساخت APK](https://github.com/Zertal-ir/shadnex-zertal/actions/workflows/android.yml)
 
