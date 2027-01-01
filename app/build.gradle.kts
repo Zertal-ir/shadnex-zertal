@@ -73,6 +73,7 @@ android {
 chaquopy {
     defaultConfig {
         version = "3.11"
+        buildPython("python3.11")
         pip {
             install("MAXRubika==1.23.0")
         }
