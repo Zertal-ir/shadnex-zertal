@@ -115,6 +115,7 @@ class ShadService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(appPendingIntent())
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "توقف", stopPendingIntent())
             .build()
 
     private fun updateNotification(message: String) {
@@ -125,6 +126,7 @@ class ShadService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(appPendingIntent())
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "توقف", stopPendingIntent())
             .build()
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
@@ -145,6 +147,14 @@ class ShadService : Service() {
             this,
             0,
             Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private fun stopPendingIntent(): PendingIntent =
+        PendingIntent.getService(
+            this,
+            1,
+            Intent(this, ShadService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
