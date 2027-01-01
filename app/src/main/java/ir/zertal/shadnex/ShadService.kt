@@ -39,6 +39,10 @@ class ShadService : Service() {
             }
             return START_NOT_STICKY
         }
+        if (!MyketVipBilling.hasVerifiedSavedPurchase(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (!started) {
             started = true
             executor.execute {
@@ -186,6 +190,9 @@ class ShadService : Service() {
         private const val POLL_INTERVAL_MS = 5_000L
 
         fun start(context: Context) {
+            check(MyketVipBilling.hasVerifiedSavedPurchase(context)) {
+                "برای اجرای سرویس، خرید VIP معتبر لازم است."
+            }
             val intent = Intent(context, ShadService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
             else context.startService(intent)

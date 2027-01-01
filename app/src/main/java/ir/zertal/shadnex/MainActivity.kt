@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.app.Activity
@@ -22,12 +23,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.io.ByteArrayInputStream
 
 class MainActivity : Activity() {
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val preferences by lazy { getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
     private val vault by lazy { SessionVault(this) }
+    private lateinit var vipBilling: MyketVipBilling
     private lateinit var webView: WebView
     @Volatile private var backend: PyObject? = null
     @Volatile private var destroyed = false
@@ -37,6 +40,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = AndroidColor.rgb(4, 7, 14)
         window.navigationBarColor = AndroidColor.rgb(4, 7, 14)
+        vipBilling = MyketVipBilling(this)
         WebView.setWebContentsDebuggingEnabled(false)
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -49,11 +53,30 @@ class MainActivity : Activity() {
             addJavascriptInterface(BackendBridge(), "AndroidBackend")
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    !request.url.toString().startsWith(ASSET_URL)
+                    request.url.toString() != ASSET_URL
 
                 @Suppress("DEPRECATION")
                 override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
-                    !url.startsWith(ASSET_URL)
+                    url != ASSET_URL
+
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? =
+                    if (request.url.toString().startsWith(ASSET_ROOT)) null
+                    else WebResourceResponse(
+                        "text/plain",
+                        "UTF-8",
+                        403,
+                        "Blocked",
+                        emptyMap(),
+                        ByteArrayInputStream(ByteArray(0)),
+                    )
+
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    if (url != ASSET_URL) view.removeJavascriptInterface("AndroidBackend")
+                    super.onPageStarted(view, url, favicon)
+                }
             }
         }
         setContentView(webView)
@@ -111,6 +134,12 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun requireVip() {
+        check(vipBilling.hasEntitlement() && MyketVipBilling.hasVerifiedSavedPurchase(this)) {
+            "برای ادامه، خرید VIP معتبر مایکت لازم است."
+        }
+    }
+
     private fun currentUser(): JSONObject? {
         if (vault.read() == null) return null
         return JSONObject().apply {
@@ -125,8 +154,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun invokeBackend(method: String, args: JSONArray): JSONObject =
-        when (method) {
+    private fun invokeBackend(method: String, args: JSONArray): JSONObject {
+        requireVip()
+        return when (method) {
             "getState" -> JSONObject().apply {
                 put(
                     "seen",
@@ -229,11 +259,15 @@ class MainActivity : Activity() {
             }
             "getStatus" -> JSONObject(module().callAttr("status").toString())
             "start" -> {
+                check(MyketVipBilling.hasVerifiedSavedPurchase(this)) {
+                    "خرید VIP معتبر نیست."
+                }
                 ShadService.start(this)
                 JSONObject().put("ok", true)
             }
             else -> throw IllegalArgumentException("درخواست ناشناخته.")
         }
+    }
 
     private inner class BackendBridge {
         @JavascriptInterface
@@ -248,6 +282,16 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun call(id: Int, method: String, arguments: String) {
+            if (method == "checkVip" || method == "buyVip") {
+                mainHandler.post {
+                    val callback: (Boolean) -> Unit = { allowed ->
+                        completeBridge(id, true, allowed.toString())
+                    }
+                    if (method == "checkVip") vipBilling.checkVip(callback)
+                    else vipBilling.buyVip(callback)
+                }
+                return
+            }
             executor.execute {
                 val (success, payload) = try {
                     true to invokeBackend(method, JSONArray(arguments)).toString()
@@ -256,17 +300,17 @@ class MainActivity : Activity() {
                         .put("error", error.message ?: "درخواست انجام نشد.")
                         .toString()
                 }
-                val quotedPayload = JSONObject.quote(payload)
-                mainHandler.post {
-                    if (!destroyed) {
-                        webView.evaluateJavascript(
-                            "window.__backendComplete($id,$success,$quotedPayload)",
-                            null,
-                        )
-                    }
-                }
+                mainHandler.post { completeBridge(id, success, payload) }
             }
         }
+    }
+
+    private fun completeBridge(id: Int, success: Boolean, payload: String) {
+        if (destroyed) return
+        webView.evaluateJavascript(
+            "window.__backendComplete($id,$success,${JSONObject.quote(payload)})",
+            null,
+        )
     }
 
     override fun onPause() {
@@ -283,6 +327,7 @@ class MainActivity : Activity() {
         destroyed = true
         mainHandler.removeCallbacksAndMessages(null)
         executor.shutdownNow()
+        vipBilling.dispose()
         webView.removeJavascriptInterface("AndroidBackend")
         webView.stopLoading()
         webView.destroy()
@@ -293,6 +338,7 @@ class MainActivity : Activity() {
         const val TAG = "SHADNEX"
         const val PREFERENCES = "shadnex"
         const val ASSET_URL = "file:///android_asset/zertal-ui.html"
+        const val ASSET_ROOT = "file:///android_asset/"
         const val INTRO_PERMISSION_DELAY_MS = 8_500L
         val OPTION_KEYS = mapOf(
             "thanks" to "tired",

@@ -174,6 +174,8 @@ $$('.sw').forEach(el=>{
 });
 $('#warn').classList.toggle('show',!!boot.options?.alarm);
 window.Backend={
+ checkVip:()=>nativeCall('checkVip'),
+ buyVip:()=>nativeCall('buyVip'),
  getState:()=>nativeCall('getState'),
  setSeen:()=>nativeCall('setSeen'),
  sendPhone:phone=>nativeCall('sendPhone',phone),
@@ -188,6 +190,21 @@ window.Backend={
   monitorBackend();
  }
 };
+
+async function paywall(){
+ await loading('در حال بررسی خرید…');
+ let ok=false,msg='';
+ try{ok=await Backend.checkVip()===true}catch(e){msg='بررسی خرید انجام نشد. اینترنت و مایکت را چک کن.'}
+ while(!ok){
+  await show(`<p><b>👑 اشتراک VIP</b></p><p>برای استفاده از برنامه باید اشتراک VIP دائمی را تهیه کنی. فقط یک‌بار پرداخت می‌کنی.</p><div class="btns"><button class="glass wide">خرید اشتراک</button></div><p class="err">${msg}</p>`);
+  await click(sheet.querySelector('button'));
+  await loading('در حال اتصال به مایکت…');
+  try{ok=await Backend.buyVip()===true;msg='لطفاً برای استفاده از برنامه اشتراک را تهیه کن.'}
+  catch(e){msg='خرید کامل نشد. دوباره امتحان کن.'}
+ }
+ await close();
+}
+
 let monitoring=false,lastStatusError='',seenEvents=new Set();
 async function monitorBackend(){
  if(monitoring)return;monitoring=true;
@@ -333,6 +350,8 @@ async function step(text,attrs,valid,action){
 const validName=v=>v.length>=5&&v.includes(' ');
 
 async function login(){
+ await show('<p><b>حریم خصوصی</b></p><p>نام، شماره و اطلاعات ورود فقط برای اتصال به شاد استفاده می‌شوند؛ رمز و کد در گزارش برنامه ذخیره نمی‌شوند. نشست شاد به‌صورت رمزگذاری‌شده و تنظیمات و رسید امضاشدهٔ خرید در حافظهٔ خصوصی دستگاه نگهداری می‌شوند. پرداخت را مایکت پردازش می‌کند. خروج، نشست را حذف می‌کند؛ با حذف برنامه داده‌های محلی پاک می‌شوند و خرید از مایکت قابل بازیابی است.</p><div class="btns"><button class="glass wide">متوجه شدم، ادامه</button></div>');
+ await click(sheet.querySelector('button'));
  const name=await ask('جهت ثبت اطلاعات لطفاً به‌صورت دقیق نام و نام خانوادگی خودتان را وارد کنید.','placeholder="نام و نام خانوادگی" maxlength="60"',validName);
  await loading();await wait(2000);
  const {value:phone,result}=await step('شماره موبایل حساب شادت را وارد کن.','type="tel" dir="ltr" placeholder="09123456789" maxlength="11"',v=>/^09\d{9}$/.test(v),v=>Backend.sendPhone(v));
@@ -393,6 +412,7 @@ async function intro(){
  $$('.sw').forEach(makeSwitch);$$('button.glass').forEach(makeButton);drawStatus();
  painters.forEach(p=>p());
  await intro();
+ await paywall();
  const state=await Backend.getState();
  if(state.user)return enter(state.user);
  if(!state.seen){

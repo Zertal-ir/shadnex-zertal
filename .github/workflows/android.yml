@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/release-signing-stage1'
+    if: github.ref == 'refs/heads/vip-myket-stage2'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,11 +28,13 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          MYKET_PUBLIC_KEY: ${{ secrets.MYKET_PUBLIC_KEY }}
         run: |
           test -n "$KEYSTORE_BASE64" || { echo "Missing KEYSTORE_BASE64 repository secret"; exit 1; }
           test -n "$KEYSTORE_PASSWORD" || { echo "Missing KEYSTORE_PASSWORD repository secret"; exit 1; }
           test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS repository secret"; exit 1; }
           test -n "$KEY_PASSWORD" || { echo "Missing KEY_PASSWORD repository secret"; exit 1; }
+          test -n "$MYKET_PUBLIC_KEY" || { echo "Missing MYKET_PUBLIC_KEY repository secret"; exit 1; }
       - name: Prepare signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -46,6 +48,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          MYKET_PUBLIC_KEY: ${{ secrets.MYKET_PUBLIC_KEY }}
         run: gradle --no-daemon --stacktrace testReleaseUnitTest assembleRelease
       - name: Verify release APK
         run: |
@@ -62,7 +65,7 @@ jobs:
         run: rm -f "${{ runner.temp }}/shadnex-release.jks"
       - uses: actions/upload-artifact@v4
         with:
-          name: SHADNEX-Android-release-stage1
+          name: SHADNEX-Android-v1.0.4-vip
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

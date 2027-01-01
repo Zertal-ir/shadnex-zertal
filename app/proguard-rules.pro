@@ -1,1 +1,5 @@
 -keep class com.chaquo.python.** { *; }
+-keep class ir.myket.billingclient.** { *; }
+-keep interface ir.myket.billingclient.** { *; }
+-keep class com.android.vending.billing.** { *; }
+-keepclassmembers class ir.myket.billingclient.util.** { public <fields>; public <methods>; }

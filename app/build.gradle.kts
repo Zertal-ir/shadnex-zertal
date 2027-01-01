@@ -8,6 +8,7 @@ val releaseStorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").or
 val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+val myketPublicKey = providers.environmentVariable("MYKET_PUBLIC_KEY").orElse("").get()
 
 android {
     namespace = "ir.zertal.shadnex"
@@ -17,8 +18,16 @@ android {
         applicationId = "ir.zertal.shadnex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 103
-        versionName = "1.0.3"
+        versionCode = 104
+        versionName = "1.0.4"
+        manifestPlaceholders["marketApplicationId"] = "ir.mservices.market"
+        manifestPlaceholders["marketBindAddress"] = "ir.mservices.market.InAppBillingService.BIND"
+        manifestPlaceholders["marketPermission"] = "ir.mservices.market.BILLING"
+        buildConfigField(
+            "String",
+            "IAB_PUBLIC_KEY",
+            "\"${myketPublicKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -72,5 +81,6 @@ chaquopy {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
+    implementation("ir.myket:billing:2.3")
     testImplementation("junit:junit:4.13.2")
 }
